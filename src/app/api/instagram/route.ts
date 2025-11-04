@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { username } = await request.json();
+    const { username, limit = 5 } = await request.json();
 
     if (!username || typeof username !== "string") {
       return NextResponse.json(
@@ -21,6 +21,9 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    // Validate and clamp limit between 1 and 50
+    const resultsLimit = Math.min(Math.max(parseInt(limit) || 5, 1), 50);
 
     // Initialize the Apify client
     const client = new ApifyClient({
@@ -34,7 +37,7 @@ export async function POST(request: NextRequest) {
     const input = {
       directUrls: [profileUrl],
       resultsType: "posts",
-      resultsLimit: 5, // Fetch up to 5 posts
+      resultsLimit: resultsLimit, // Use the limit from request
       searchType: "hashtag",
       searchLimit: 1,
       addParentData: false
@@ -226,7 +229,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error("Error fetching Instagram posts:", error);
     return NextResponse.json(
-      {
+      { 
         error: error.message || "Failed to fetch Instagram posts",
         details: error.toString()
       },

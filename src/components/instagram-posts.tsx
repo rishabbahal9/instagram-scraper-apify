@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Slider } from "@/components/ui/slider";
 
 import { ImageCarousel } from "./image-carousel";
 
@@ -33,6 +34,7 @@ export function InstagramPosts() {
   const [posts, setPosts] = useState<InstagramPost[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resultLimit, setResultLimit] = useState([5]); // Default to 5 posts
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,7 +53,10 @@ export function InstagramPosts() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ username: username.trim() }),
+        body: JSON.stringify({ 
+          username: username.trim(),
+          limit: resultLimit[0]
+        }),
       });
 
       const data = await response.json();
@@ -83,8 +88,29 @@ export function InstagramPosts() {
       <div className="space-y-2">
         <h2 className="text-2xl font-bold">Instagram Scraper</h2>
         <p className="text-muted-foreground">
-          Enter a public Instagram username to fetch their last 5 posts
+          Enter a public Instagram username to fetch their posts
         </p>
+      </div>
+
+      <div className="space-y-4 p-4 border rounded-lg bg-muted/50">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label htmlFor="limit-slider" className="text-sm font-medium">
+              Number of Posts: {resultLimit[0]}
+            </label>
+            <span className="text-xs text-muted-foreground">Max: 50</span>
+          </div>
+          <Slider
+            id="limit-slider"
+            min={1}
+            max={50}
+            step={1}
+            value={resultLimit}
+            onValueChange={setResultLimit}
+            disabled={loading}
+            className="w-full"
+          />
+        </div>
       </div>
 
       <form onSubmit={handleSubmit} className="flex gap-2">
