@@ -1,34 +1,108 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
+interface MediaItem {
+  type: "image" | "video";
+  url: string;
+}
+
 interface ImageCarouselProps {
-  images: string[];
+  images?: string[];
+  videos?: string[];
+  media?: MediaItem[];
+  originalVideoUrls?: string[]; // Fallback original URLs
   alt?: string;
 }
 
-export function ImageCarousel({ images, alt = "Image" }: ImageCarouselProps) {
+export function ImageCarousel({ images, videos, media, originalVideoUrls, alt = "Media" }: ImageCarouselProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [touchStart, setTouchStart] = useState(0);
   const [touchEnd, setTouchEnd] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [videoError, setVideoError] = useState(false);
+  const [useOriginalUrl, setUseOriginalUrl] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
-  if (!images || images.length === 0) {
+  // Build media items array from props
+  const buildMediaItems = (): MediaItem[] => {
+    if (media && media.length > 0) {
+      return media;
+    }
+    
+    const items: MediaItem[] = [];
+    if (images) {
+      images.forEach(url => items.push({ type: "image", url }));
+    }
+    if (videos) {
+      videos.forEach(url => items.push({ type: "video", url }));
+    }
+    return items;
+  };
+
+  const mediaItems = buildMediaItems();
+
+  if (mediaItems.length === 0) {
     return null;
   }
 
+  const currentMedia = mediaItems[currentIndex];
+  const totalItems = mediaItems.length;
+
   const goToPrevious = () => {
-    setCurrentIndex((prev) => (prev === 0 ? images.length - 1 : prev - 1));
+    setCurrentIndex((prev) => (prev === 0 ? totalItems - 1 : prev - 1));
+    setIsPlaying(false);
   };
 
   const goToNext = () => {
-    setCurrentIndex((prev) => (prev === images.length - 1 ? 0 : prev + 1));
+    setCurrentIndex((prev) => (prev === totalItems - 1 ? 0 : prev + 1));
+    setIsPlaying(false);
   };
 
   const goToSlide = (index: number) => {
     setCurrentIndex(index);
+    setIsPlaying(false);
+  };
+
+  const togglePlay = () => {
+    if (currentMedia.type === "video" && videoRef.current) {
+      if (isPlaying) {
+        videoRef.current.pause();
+      } else {
+        videoRef.current.play().catch((err) => {
+          console.error("Error playing video:", err);
+        });
+      }
+    }
+  };
+
+  // Reset play state when media changes
+  useEffect(() => {
+    setIsPlaying(false);
+    setVideoError(false);
+    setUseOriginalUrl(false);
+    if (videoRef.current) {
+      videoRef.current.pause();
+      videoRef.current.currentTime = 0;
+    }
+  }, [currentIndex, currentMedia.type]);
+  
+  // Get the video URL to use (proxied or original fallback)
+  const getVideoUrl = (): string => {
+    if (currentMedia.type !== "video") return currentMedia.url;
+    
+    // If proxy failed and we have original URL, try using it
+    if (videoError && useOriginalUrl && originalVideoUrls && originalVideoUrls.length > 0) {
+      const originalIndex = videos?.findIndex(v => v === currentMedia.url) ?? -1;
+      if (originalIndex >= 0 && originalIndex < originalVideoUrls.length) {
+        return originalVideoUrls[originalIndex];
+      }
+    }
+    
+    return currentMedia.url;
   };
 
   // Handle touch events for swipe
@@ -74,21 +148,62 @@ export function ImageCarousel({ images, alt = "Image" }: ImageCarouselProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // If only one image, don't show carousel controls
-  if (images.length === 1) {
-    return (
-      <div className="aspect-square bg-muted relative overflow-hidden">
-        <img
-          src={images[0]}
-          alt={alt}
-          className="w-full h-full object-cover"
-          onError={(e) => {
-            const target = e.target as HTMLImageElement;
-            target.style.display = "none";
-          }}
-        />
-      </div>
-    );
+  // If only one media item, show it without carousel controls
+  if (totalItems === 1) {
+    if (currentMedia.type === "video") {
+      return (
+        <div className="aspect-square bg-muted relative overflow-hidden">
+          <video
+            ref={videoRef}
+            src={getVideoUrl()}
+            className="w-full h-full object-cover"
+            controls
+            playsInline
+            preload="none"
+            onError={(e) => {
+              const target = e.target as HTMLVideoElement;
+              console.error("Video load error:", target.error?.code, target.error?.message);
+              
+              // Try fallback to original URL if proxy failed
+              if (!useOriginalUrl && originalVideoUrls && originalVideoUrls.length > 0) {
+                console.log("Trying original video URL as fallback");
+                setUseOriginalUrl(true);
+                setVideoError(true);
+                if (videoRef.current) {
+                  videoRef.current.src = originalVideoUrls[0];
+                  videoRef.current.load();
+                }
+                return;
+              }
+              
+              setVideoError(true);
+              // Show error message
+              const errorDiv = document.createElement("div");
+              errorDiv.className = "absolute inset-0 flex items-center justify-center bg-black/50 text-white text-sm p-4 text-center z-10";
+              errorDiv.textContent = "Video could not be loaded. Instagram may have restricted access.";
+              if (target.parentElement && !target.parentElement.querySelector(".video-error")) {
+                errorDiv.classList.add("video-error");
+                target.parentElement.appendChild(errorDiv);
+              }
+            }}
+          />
+        </div>
+      );
+    } else {
+      return (
+        <div className="aspect-square bg-muted relative overflow-hidden">
+          <img
+            src={currentMedia.url}
+            alt={alt}
+            className="w-full h-full object-cover"
+            onError={(e) => {
+              const target = e.target as HTMLImageElement;
+              target.style.display = "none";
+            }}
+          />
+        </div>
+      );
+    }
   }
 
   return (
@@ -102,17 +217,74 @@ export function ImageCarousel({ images, alt = "Image" }: ImageCarouselProps) {
       role="region"
       aria-label="Image carousel"
     >
-      {/* Main Image */}
+      {/* Main Media */}
       <div className="relative w-full h-full">
-        <img
-          src={images[currentIndex]}
-          alt={`${alt} ${currentIndex + 1} of ${images.length}`}
-          className="w-full h-full object-cover transition-opacity duration-300"
-          onError={(e) => {
-            const target = e.target as HTMLImageElement;
-            target.style.display = "none";
-          }}
-        />
+        {currentMedia.type === "video" ? (
+          <>
+            <video
+              ref={videoRef}
+              src={getVideoUrl()}
+              className="w-full h-full object-cover"
+              playsInline
+              loop
+              preload="none"
+            onError={(e) => {
+              const target = e.target as HTMLVideoElement;
+              console.error("Video load error:", target.error?.code, target.error?.message);
+              setIsPlaying(false);
+              
+              // Try fallback to original URL if proxy failed
+              if (!useOriginalUrl && originalVideoUrls && originalVideoUrls.length > 0) {
+                const originalIndex = videos?.findIndex(v => v === currentMedia.url) ?? -1;
+                if (originalIndex >= 0 && originalIndex < originalVideoUrls.length) {
+                  console.log("Trying original video URL as fallback");
+                  setUseOriginalUrl(true);
+                  setVideoError(true);
+                  // Update video source
+                  if (videoRef.current) {
+                    videoRef.current.src = originalVideoUrls[originalIndex];
+                    videoRef.current.load();
+                  }
+                  return;
+                }
+              }
+              
+              setVideoError(true);
+              // Show error overlay
+              const errorDiv = document.createElement("div");
+              errorDiv.className = "absolute inset-0 flex items-center justify-center bg-black/50 text-white text-sm p-4 text-center z-10";
+              errorDiv.textContent = "Video could not be loaded. Instagram may have restricted access.";
+              if (target.parentElement && !target.parentElement.querySelector(".video-error")) {
+                errorDiv.classList.add("video-error");
+                target.parentElement.appendChild(errorDiv);
+              }
+            }}
+              onPlay={() => setIsPlaying(true)}
+              onPause={() => setIsPlaying(false)}
+            />
+            {!isPlaying && (
+              <button
+                onClick={togglePlay}
+                className="absolute inset-0 flex items-center justify-center bg-black/20 hover:bg-black/30 transition-colors"
+                aria-label="Play video"
+              >
+                <div className="bg-black/50 rounded-full p-4">
+                  <Play className="h-8 w-8 text-white fill-white" />
+                </div>
+              </button>
+            )}
+          </>
+        ) : (
+          <img
+            src={currentMedia.url}
+            alt={`${alt} ${currentIndex + 1} of ${totalItems}`}
+            className="w-full h-full object-cover transition-opacity duration-300"
+            onError={(e) => {
+              const target = e.target as HTMLImageElement;
+              target.style.display = "none";
+            }}
+          />
+        )}
 
         {/* Navigation Arrows */}
         <Button
@@ -135,14 +307,22 @@ export function ImageCarousel({ images, alt = "Image" }: ImageCarouselProps) {
           <ChevronRight className="h-4 w-4" />
         </Button>
 
-        {/* Image Counter */}
+        {/* Media Counter */}
         <div className="absolute top-2 right-2 bg-black/50 text-white text-xs px-2 py-1 rounded">
-          {currentIndex + 1} / {images.length}
+          {currentIndex + 1} / {totalItems}
         </div>
+
+        {/* Type Indicator */}
+        {currentMedia.type === "video" && (
+          <div className="absolute top-2 left-2 bg-black/50 text-white text-xs px-2 py-1 rounded flex items-center gap-1">
+            <Play className="h-3 w-3" />
+            Video
+          </div>
+        )}
 
         {/* Dots Indicator */}
         <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1">
-          {images.map((_, index) => (
+          {mediaItems.map((item, index) => (
             <button
               key={index}
               onClick={() => goToSlide(index)}
@@ -151,7 +331,7 @@ export function ImageCarousel({ images, alt = "Image" }: ImageCarouselProps) {
                   ? "w-6 bg-white"
                   : "w-1.5 bg-white/50 hover:bg-white/75"
               }`}
-              aria-label={`Go to image ${index + 1}`}
+              aria-label={`Go to ${item.type} ${index + 1}`}
             />
           ))}
         </div>

@@ -6,6 +6,11 @@ import { Input } from "@/components/ui/input";
 
 import { ImageCarousel } from "./image-carousel";
 
+interface MediaItem {
+  type: "image" | "video";
+  url: string;
+}
+
 interface InstagramPost {
   id: string;
   shortCode: string;
@@ -16,6 +21,9 @@ interface InstagramPost {
   commentsCount: number;
   displayUrl: string;
   images?: string[]; // Array of all image URLs for carousel
+  videos?: string[]; // Array of all video URLs for carousel
+  originalVideoUrls?: string[]; // Original video URLs as fallback
+  media?: MediaItem[]; // Array of all media items (images + videos) in order
   type: string;
 }
 
@@ -57,6 +65,8 @@ export function InstagramPosts() {
       }
 
       setPosts(data.posts || []);
+      console.log("data.posts");
+      console.log(data.posts);
       if (data.posts?.length === 0) {
         setError(data.message || "No posts found for this username");
       }
@@ -105,9 +115,12 @@ export function InstagramPosts() {
                 key={post.id}
                 className="border rounded-lg overflow-hidden shadow-sm hover:shadow-md transition-shadow"
               >
-                {(post.images && post.images.length > 0) || post.displayUrl ? (
+                {(post.media && post.media.length > 0) || (post.images && post.images.length > 0) || post.videos || post.displayUrl ? (
                   <ImageCarousel
-                    images={post.images && post.images.length > 0 ? post.images : post.displayUrl ? [post.displayUrl] : []}
+                    media={post.media}
+                    images={post.images}
+                    videos={post.videos}
+                    originalVideoUrls={post.originalVideoUrls}
                     alt={post.caption || "Instagram post"}
                   />
                 ) : null}
