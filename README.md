@@ -1,22 +1,41 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
-## Getting Started
+## Instagram Scraper Setup
 
-First, run the development server:
+This project uses Apify Instagram Scraper to fetch the last 5 posts from public Instagram profiles.
+
+### Prerequisites
+
+1. **Get an Apify API Token**:
+   - Sign up at [Apify](https://apify.com/)
+   - Go to [Account Integrations](https://console.apify.com/account/integrations)
+   - Copy your API token
+
+2. **Configure Environment Variables**:
+   - Create a `.env.local` file in the root directory
+   - Add your Apify token:
+     ```
+     APIFY_TOKEN=your_apify_token_here
+     ```
+
+### Getting Started
+
+First, install dependencies and run the development server:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+pnpm install
 pnpm dev
-# or
-bun dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Usage
+
+1. Enter a public Instagram username in the input field
+2. Click "Fetch Posts" to retrieve the last 5 posts
+3. View the posts with images, captions, likes, and comments counts
+
+**Note**: Only public Instagram profiles can be scraped. Private accounts will not return any data.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
