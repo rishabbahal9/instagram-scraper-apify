@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 interface MediaItem {
   type: "image" | "video";
   url: string;
+  thumbnail?: string;
 }
 
 interface ImageCarouselProps {
@@ -24,6 +25,7 @@ export function ImageCarousel({ images, videos, media, originalVideoUrls, alt = 
   const [isPlaying, setIsPlaying] = useState(false);
   const [videoError, setVideoError] = useState(false);
   const [useOriginalUrl, setUseOriginalUrl] = useState(false);
+  const [videoLoaded, setVideoLoaded] = useState(false); // Track if video has been loaded
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -69,6 +71,14 @@ export function ImageCarousel({ images, videos, media, originalVideoUrls, alt = 
 
   const togglePlay = () => {
     if (currentMedia.type === "video" && videoRef.current) {
+      // If video hasn't been loaded yet, load it first
+      if (!videoLoaded) {
+        const videoUrl = getVideoUrl();
+        videoRef.current.src = videoUrl;
+        videoRef.current.load();
+        setVideoLoaded(true);
+      }
+      
       if (isPlaying) {
         videoRef.current.pause();
       } else {
@@ -84,9 +94,11 @@ export function ImageCarousel({ images, videos, media, originalVideoUrls, alt = 
     setIsPlaying(false);
     setVideoError(false);
     setUseOriginalUrl(false);
+    setVideoLoaded(false);
     if (videoRef.current) {
       videoRef.current.pause();
       videoRef.current.currentTime = 0;
+      videoRef.current.src = ""; // Clear video source
     }
   }, [currentIndex, currentMedia.type]);
   
@@ -151,12 +163,25 @@ export function ImageCarousel({ images, videos, media, originalVideoUrls, alt = 
   // If only one media item, show it without carousel controls
   if (totalItems === 1) {
     if (currentMedia.type === "video") {
+      const thumbnailUrl = currentMedia.thumbnail || "";
       return (
         <div className="aspect-square bg-muted relative overflow-hidden">
+          {/* Show thumbnail until video is loaded and playing */}
+          {(!videoLoaded || !isPlaying) && thumbnailUrl && (
+            <img
+              src={thumbnailUrl}
+              alt={alt}
+              className="w-full h-full object-cover"
+              onError={(e) => {
+                const target = e.target as HTMLImageElement;
+                target.style.display = "none";
+              }}
+            />
+          )}
+          {/* Video element - hidden until loaded */}
           <video
             ref={videoRef}
-            src={getVideoUrl()}
-            className="w-full h-full object-cover"
+            className={`w-full h-full object-cover ${!videoLoaded || !isPlaying ? "hidden" : ""}`}
             controls
             playsInline
             preload="none"
@@ -177,16 +202,31 @@ export function ImageCarousel({ images, videos, media, originalVideoUrls, alt = 
               }
               
               setVideoError(true);
-              // Show error message
-              const errorDiv = document.createElement("div");
-              errorDiv.className = "absolute inset-0 flex items-center justify-center bg-black/50 text-white text-sm p-4 text-center z-10";
-              errorDiv.textContent = "Video could not be loaded. Instagram may have restricted access.";
-              if (target.parentElement && !target.parentElement.querySelector(".video-error")) {
-                errorDiv.classList.add("video-error");
-                target.parentElement.appendChild(errorDiv);
-              }
+            }}
+            onPlay={() => setIsPlaying(true)}
+            onPause={() => setIsPlaying(false)}
+            onLoadedData={() => {
+              // Video loaded successfully, show it
+              setVideoLoaded(true);
             }}
           />
+          {/* Play button overlay */}
+          {!isPlaying && (
+            <button
+              onClick={togglePlay}
+              className="absolute inset-0 flex items-center justify-center bg-black/20 hover:bg-black/30 transition-colors z-10"
+              aria-label="Play video"
+            >
+              <div className="bg-black/50 rounded-full p-4">
+                <Play className="h-12 w-12 text-white fill-white" />
+              </div>
+            </button>
+          )}
+          {/* Video indicator */}
+          <div className="absolute top-2 left-2 bg-black/50 text-white text-xs px-2 py-1 rounded flex items-center gap-1 z-10">
+            <Play className="h-3 w-3" />
+            Video
+          </div>
         </div>
       );
     } else {
@@ -221,51 +261,59 @@ export function ImageCarousel({ images, videos, media, originalVideoUrls, alt = 
       <div className="relative w-full h-full">
         {currentMedia.type === "video" ? (
           <>
+            {/* Show thumbnail until video is loaded and playing */}
+            {(!videoLoaded || !isPlaying) && currentMedia.thumbnail && (
+              <img
+                src={currentMedia.thumbnail}
+                alt={`${alt} thumbnail`}
+                className="w-full h-full object-cover"
+                onError={(e) => {
+                  const target = e.target as HTMLImageElement;
+                  target.style.display = "none";
+                }}
+              />
+            )}
+            {/* Video element - hidden until loaded */}
             <video
               ref={videoRef}
-              src={getVideoUrl()}
-              className="w-full h-full object-cover"
+              className={`w-full h-full object-cover ${!videoLoaded || !isPlaying ? "hidden" : ""}`}
               playsInline
               loop
               preload="none"
-            onError={(e) => {
-              const target = e.target as HTMLVideoElement;
-              console.error("Video load error:", target.error?.code, target.error?.message);
-              setIsPlaying(false);
-              
-              // Try fallback to original URL if proxy failed
-              if (!useOriginalUrl && originalVideoUrls && originalVideoUrls.length > 0) {
-                const originalIndex = videos?.findIndex(v => v === currentMedia.url) ?? -1;
-                if (originalIndex >= 0 && originalIndex < originalVideoUrls.length) {
-                  console.log("Trying original video URL as fallback");
-                  setUseOriginalUrl(true);
-                  setVideoError(true);
-                  // Update video source
-                  if (videoRef.current) {
-                    videoRef.current.src = originalVideoUrls[originalIndex];
-                    videoRef.current.load();
+              onError={(e) => {
+                const target = e.target as HTMLVideoElement;
+                console.error("Video load error:", target.error?.code, target.error?.message);
+                setIsPlaying(false);
+                
+                // Try fallback to original URL if proxy failed
+                if (!useOriginalUrl && originalVideoUrls && originalVideoUrls.length > 0) {
+                  const originalIndex = videos?.findIndex(v => v === currentMedia.url) ?? -1;
+                  if (originalIndex >= 0 && originalIndex < originalVideoUrls.length) {
+                    console.log("Trying original video URL as fallback");
+                    setUseOriginalUrl(true);
+                    setVideoError(true);
+                    // Update video source
+                    if (videoRef.current) {
+                      videoRef.current.src = originalVideoUrls[originalIndex];
+                      videoRef.current.load();
+                    }
+                    return;
                   }
-                  return;
                 }
-              }
-              
-              setVideoError(true);
-              // Show error overlay
-              const errorDiv = document.createElement("div");
-              errorDiv.className = "absolute inset-0 flex items-center justify-center bg-black/50 text-white text-sm p-4 text-center z-10";
-              errorDiv.textContent = "Video could not be loaded. Instagram may have restricted access.";
-              if (target.parentElement && !target.parentElement.querySelector(".video-error")) {
-                errorDiv.classList.add("video-error");
-                target.parentElement.appendChild(errorDiv);
-              }
-            }}
+                
+                setVideoError(true);
+              }}
               onPlay={() => setIsPlaying(true)}
               onPause={() => setIsPlaying(false)}
+              onLoadedData={() => {
+                // Video loaded successfully, show it
+                setVideoLoaded(true);
+              }}
             />
             {!isPlaying && (
               <button
                 onClick={togglePlay}
-                className="absolute inset-0 flex items-center justify-center bg-black/20 hover:bg-black/30 transition-colors"
+                className="absolute inset-0 flex items-center justify-center bg-black/20 hover:bg-black/30 transition-colors z-10"
                 aria-label="Play video"
               >
                 <div className="bg-black/50 rounded-full p-4">

@@ -9,6 +9,7 @@ import { ImageCarousel } from "./image-carousel";
 interface MediaItem {
   type: "image" | "video";
   url: string;
+  thumbnail?: string;
 }
 
 interface InstagramPost {

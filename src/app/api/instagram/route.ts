@@ -72,10 +72,14 @@ export async function POST(request: NextRequest) {
       // Collect all media from the post (images and videos)
       let allImageUrls: string[] = [];
       let allVideoUrls: string[] = [];
-      const mediaItems: Array<{ type: "image" | "video"; url: string }> = [];
+      const videoThumbnails: Map<string, string> = new Map(); // Map video URL to thumbnail URL
+      const mediaItems: Array<{ type: "image" | "video"; url: string; thumbnail?: string }> = [];
 
       // Check if this is a video/reel post
       const isVideo = item.type === "Video" || item.type === "Reel" || item.videoUrl || item.video || item.videoUrlHd || item.videoUrlSd;
+
+      // Get thumbnail URL for videos (displayUrl is usually the thumbnail)
+      const videoThumbnail = item.displayUrl || "";
 
       // Add video URL if it exists - try multiple possible fields
       let videoUrl = item.videoUrl || item.video || item.videoUrlHd || item.videoUrlSd;
@@ -88,13 +92,21 @@ export async function POST(request: NextRequest) {
       
       if (videoUrl) {
         allVideoUrls.push(videoUrl);
-        mediaItems.push({ type: "video", url: videoUrl });
+        // Store thumbnail for this video
+        if (videoThumbnail) {
+          videoThumbnails.set(videoUrl, videoThumbnail);
+        }
+        mediaItems.push({ 
+          type: "video", 
+          url: videoUrl,
+          thumbnail: videoThumbnail || undefined
+        });
       }
 
       // Add displayUrl if it exists (thumbnail for videos, image for posts)
       if (item.displayUrl) {
         if (isVideo) {
-          // For videos, displayUrl is just a thumbnail - store it separately
+          // For videos, displayUrl is the thumbnail - already stored above
           allImageUrls.push(item.displayUrl);
         } else {
           allImageUrls.push(item.displayUrl);
@@ -124,7 +136,15 @@ export async function POST(request: NextRequest) {
           
           if (childVideoUrl && !allVideoUrls.includes(childVideoUrl)) {
             allVideoUrls.push(childVideoUrl);
-            mediaItems.push({ type: "video", url: childVideoUrl });
+            const childThumbnail = childPost.displayUrl || "";
+            if (childThumbnail) {
+              videoThumbnails.set(childVideoUrl, childThumbnail);
+            }
+            mediaItems.push({ 
+              type: "video", 
+              url: childVideoUrl,
+              thumbnail: childThumbnail || undefined
+            });
           }
           if (childPost.displayUrl && !allImageUrls.includes(childPost.displayUrl)) {
             allImageUrls.push(childPost.displayUrl);
@@ -168,10 +188,19 @@ export async function POST(request: NextRequest) {
       const proxiedVideoUrls = allVideoUrls.map(url => proxyMediaUrl(url, true)).filter(url => url !== "");
       
       // Create media items array with proxied URLs
-      const proxiedMediaItems = mediaItems.map(item => ({
-        type: item.type,
-        url: proxyMediaUrl(item.url, item.type === "video")
-      })).filter(item => item.url !== "");
+      const proxiedMediaItems = mediaItems.map(item => {
+        const proxiedUrl = proxyMediaUrl(item.url, item.type === "video");
+        // For videos, also proxy the thumbnail if it exists
+        let proxiedThumbnail = undefined;
+        if (item.type === "video" && item.thumbnail) {
+          proxiedThumbnail = proxyMediaUrl(item.thumbnail, false); // Thumbnail is an image
+        }
+        return {
+          type: item.type,
+          url: proxiedUrl,
+          thumbnail: proxiedThumbnail
+        };
+      }).filter(item => item.url !== "");
 
       // Store original video URLs as fallback
       const originalVideoUrls = allVideoUrls.map(getOriginalVideoUrl).filter(url => url !== "");
